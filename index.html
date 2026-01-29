@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>حاسبة الغرامات</title>
+<style>
+body{
+    font-family: Tahoma, sans-serif;
+    background: linear-gradient(to right, #a1c4fd, #c2e9fb);
+    padding: 20px;
+}
+.container{
+    background:#fff;
+    padding:25px;
+    border-radius:15px;
+    max-width:900px;
+    margin:auto;
+    box-shadow:0 4px 15px rgba(0,0,0,0.2);
+}
+h2{
+    text-align:center;
+    color:#0d47a1;
+}
+select,input,button{
+    padding:8px;
+    margin:5px;
+    border-radius:5px;
+    border:1px solid #0d47a1;
+    cursor:pointer;
+}
+select{
+    background:#e3f2fd;
+}
+button{
+    background:#1976d2;
+    color:#fff;
+    border:none;
+    cursor:pointer;
+    transition:0.3s;
+}
+button:hover{
+    background:#0d47a1;
+}
+.report{
+    background:#e3f2fd;
+    padding:20px;
+    margin-top:15px;
+    border-radius:10px;
+    font-weight:bold;
+    color:#0d47a1;
+}
+footer{
+    text-align:center;
+    margin-top:15px;
+    color:#555;
+}
+</style>
+</head>
+<body>
+<div class="container" id="capture">
+
+<h2>حاسبة غرامات التأخير لمجمع ديوان السكني وشركة مسار الأبراج</h2>
+
+<h3>تاريخ العقد</h3>
+<select id="sy"></select>
+<select id="sm"></select>
+<select id="sd"></select>
+
+<h3>تاريخ التسوية</h3>
+<select id="ey"></select>
+<select id="em"></select>
+<select id="ed"></select>
+
+<br>
+نوع الشقة:
+<select id="type">
+<option value="2+1">2+1</option>
+<option value="3+1">3+1</option>
+</select>
+
+<br>
+سعر صرف الدولار (دينار): 
+<input type="number" id="rate" value="1500">
+
+<br>
+مبلغ الغرامة الشهرية:
+<input type="number" id="penalty">
+<select id="currency">
+<option value="IQD">دينار</option>
+<option value="USD">دولار</option>
+</select>
+
+<br>
+عدد أيام التوقف (تخصم):
+<input type="number" id="stop" value="0">
+
+<br>
+<button onclick="calculate()">احسب الغرامة</button>
+
+<div class="report" id="result"></div>
+
+<button onclick="saveImage()">حفظ التقرير كصورة</button>
+
+<footer>
+حقوق النشر للمهندس Omar Alsultan 2026
+</footer>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+
+    function fillSelect(id,start,end){
+        let s = document.getElementById(id);
+        s.innerHTML = "";
+        for(let i=start;i<=end;i++){
+            let o = document.createElement("option");
+            o.value = i;
+            o.text = i;
+            s.appendChild(o);
+        }
+    }
+
+    fillSelect("sy",2020,2030);
+    fillSelect("ey",2020,2030);
+    fillSelect("sm",1,12);
+    fillSelect("em",1,12);
+    fillSelect("sd",1,31);
+    fillSelect("ed",1,31);
+
+});
+
+function calculate(){
+    let syEl = document.getElementById("sy");
+    let smEl = document.getElementById("sm");
+    let sdEl = document.getElementById("sd");
+    let eyEl = document.getElementById("ey");
+    let emEl = document.getElementById("em");
+    let edEl = document.getElementById("ed");
+    let typeEl = document.getElementById("type");
+    let rateEl = document.getElementById("rate");
+    let penaltyEl = document.getElementById("penalty");
+    let currencyEl = document.getElementById("currency");
+    let stopEl = document.getElementById("stop");
+    let resultEl = document.getElementById("result");
+
+    let startDate = new Date(syEl.value, smEl.value-1, sdEl.value);
+    let endDate = new Date(eyEl.value, emEl.value-1, edEl.value);
+
+    if(endDate < startDate){
+        alert("تاريخ التسوية أصغر من تاريخ العقد!");
+        return;
+    }
+
+    // حساب المدة بالأشهر والأيام الواقعية
+    let startY = startDate.getFullYear(), startM = startDate.getMonth(), startD = startDate.getDate();
+    let endY = endDate.getFullYear(), endM = endDate.getMonth(), endD = endDate.getDate();
+
+    let months = (endY - startY)*12 + (endM - startM);
+    let days = endD - startD;
+
+    if(days < 0){
+        months -= 1;
+        let prevMonth = new Date(endY, endM, 0); // آخر يوم من الشهر السابق
+        days += prevMonth.getDate();
+    }
+
+    // حساب الفرق الكلي بالأيام للغرامة
+    let totalDays = Math.floor((endDate - startDate)/(1000*60*60*24));
+
+    // خصم 18 شهر واقعي (نحسب 18 شهر من startDate)
+    let dateAfter18Months = new Date(startDate);
+    dateAfter18Months.setMonth(dateAfter18Months.getMonth()+18);
+    let daysAfter18 = Math.floor((endDate - dateAfter18Months)/(1000*60*60*24));
+    if(daysAfter18 < 0) daysAfter18 = 0;
+
+    // خصم أيام التوقف
+    let stopDays = parseInt(stopEl.value) || 0;
+    let daysAfterStop = daysAfter18 - stopDays;
+    if(daysAfterStop < 0) daysAfterStop = 0;
+
+    // تحويل الأيام المتبقية إلى أشهر وأيام واقعية
+    let monthsAfterStop = 0;
+    let remDaysAfterStop = daysAfterStop;
+    let tempDate = new Date(dateAfter18Months);
+    while(remDaysAfterStop >= 0){
+        let daysInMonth = new Date(tempDate.getFullYear(), tempDate.getMonth()+1,0).getDate();
+        if(remDaysAfterStop >= daysInMonth){
+            monthsAfterStop +=1;
+            remDaysAfterStop -= daysInMonth;
+            tempDate.setMonth(tempDate.getMonth()+1);
+        } else {
+            break;
+        }
+    }
+
+    // الغرامة الشهرية
+    let monthly = parseFloat(penaltyEl.value) || 0;
+    if(currencyEl.value=="USD") monthly *= parseFloat(rateEl.value);
+
+    let after = monthly * monthsAfterStop + (monthly/30)*remDaysAfterStop;
+
+    resultEl.innerHTML = `
+عدد المدة الكلية: ${months} شهر و ${days} يوم<br>
+بعد خصم 18 شهر وأيام التوقف: ${monthsAfterStop} شهر و ${remDaysAfterStop} يوم<br>
+نوع الشقة: ${typeEl.value}<br>
+الغرامة بعد الخصم: ${after.toLocaleString()} دينار
+`;
+}
+
+function saveImage(){
+    html2canvas(document.getElementById("capture")).then(canvas=>{
+        let link=document.createElement("a");
+        link.download="report.png";
+        link.href=canvas.toDataURL();
+        link.click();
+    });
+}
+</script>
+</body>
+</html>
